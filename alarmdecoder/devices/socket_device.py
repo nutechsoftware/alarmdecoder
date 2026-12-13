@@ -350,8 +350,11 @@ class SocketDevice(Device):
         except (socket.error, ValueError) as err:
             raise CommError('Error reading from device: {0}'.format(str(err)), err)
 
+        except SSL.ZeroReturnError:
+            raise CommError('Connection closed by {0}:{1}'.format(self._host, self._port))
+
         except SSL.SysCallError as err:
-            errno, msg = err
+            errno, msg = err.args
             raise CommError('SSL error while reading from device: {0} ({1})'.format(msg, errno))
 
         except Exception:

@@ -234,6 +234,17 @@ class TestSocketDevice(TestCase):
                 with self.assertRaises(CommError):
                     self._device.read_line(timeout=1)
 
+    def test_read_line_ssl_remote_closed(self):
+        if not have_openssl:
+            return
+
+        self._device._device = Mock()
+        for error in (SSL.ZeroReturnError(), SSL.SysCallError(-1, 'Unexpected EOF')):
+            self._device._device.recv.side_effect = error
+            with patch.object(select, 'select', return_value=[[1], [], []]):
+                with self.assertRaises(CommError):
+                    self._device.read_line(timeout=1)
+
     def test_open_clears_partial_line(self):
         self._device._buffer = b'!partial'
 
