@@ -287,8 +287,16 @@ class SocketDevice(Device):
             if len(read_ready) != 0:
                 data = self._device.recv(1)
 
+                # An empty read on a readable socket means the remote end
+                # closed the connection.
+                if data == b'':
+                    raise CommError('Connection closed by {0}:{1}'.format(self._host, self._port))
+
         except socket.error as err:
             raise CommError('Error while reading from device: {0}'.format(str(err)), err)
+
+        except SSL.ZeroReturnError:
+            raise CommError('Connection closed by {0}:{1}'.format(self._host, self._port))
 
         return data.decode('utf-8')
 

@@ -245,6 +245,22 @@ class TestSocketDevice(TestCase):
                 with self.assertRaises(CommError):
                     self._device.read_line(timeout=1)
 
+    def test_read_remote_closed(self):
+        with patch.object(select, 'select', return_value=[[1], [], []]):
+            with patch.object(self._device._device, 'recv', return_value=b''):
+                with self.assertRaises(CommError):
+                    self._device.read()
+
+    def test_read_ssl_remote_closed(self):
+        if not have_openssl:
+            return
+
+        self._device._device = Mock()
+        self._device._device.recv.side_effect = SSL.ZeroReturnError()
+        with patch.object(select, 'select', return_value=[[1], [], []]):
+            with self.assertRaises(CommError):
+                self._device.read()
+
     def test_open_clears_partial_line(self):
         self._device._buffer = b'!partial'
 
