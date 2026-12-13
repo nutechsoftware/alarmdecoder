@@ -31,6 +31,9 @@ except ImportError:
         class SysCallError(BaseException):
             pass
 
+        class ZeroReturnError(BaseException):
+            pass
+
     have_openssl = False
 
 
