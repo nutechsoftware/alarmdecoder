@@ -234,6 +234,56 @@ class TestSocketDevice(TestCase):
                 with self.assertRaises(CommError):
                     self._device.read_line(timeout=1)
 
+    def test_read_line_ssl_remote_closed(self):
+        if not have_openssl:
+            return
+
+        self._device._device = Mock()
+        for error in (SSL.ZeroReturnError(), SSL.SysCallError(-1, 'Unexpected EOF')):
+            self._device._device.recv.side_effect = error
+            with patch.object(select, 'select', return_value=[[1], [], []]):
+                with self.assertRaises(CommError):
+                    self._device.read_line(timeout=1)
+
+    def test_read_remote_closed(self):
+        with patch.object(select, 'select', return_value=[[1], [], []]):
+            with patch.object(self._device._device, 'recv', return_value=b''):
+                with self.assertRaises(CommError):
+                    self._device.read()
+
+    def test_read_ssl_remote_closed(self):
+        if not have_openssl:
+            return
+
+        self._device._device = Mock()
+        self._device._device.recv.side_effect = SSL.ZeroReturnError()
+        with patch.object(select, 'select', return_value=[[1], [], []]):
+            with self.assertRaises(CommError):
+                self._device.read()
+
+    def test_keepalive_continues_after_rejected_option(self):
+        sock = Mock()
+        sock.setsockopt.side_effect = lambda level, option, value: \
+            self._raise(socket.error('unsupported')) if option == socket.TCP_KEEPINTVL else None
+        self._device._device = sock
+
+        self._device._enable_keepalive()
+
+        sock.setsockopt.assert_any_call(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 3)
+
+    def _raise(self, err):
+        raise err
+
+    def test_open_clears_partial_line(self):
+        self._device._buffer = b'!partial'
+
+        with patch.object(socket.socket, '__init__', return_value=None):
+            with patch.object(socket.socket, 'connect', return_value=None):
+                with patch.object(socket.socket, 'setsockopt'):
+                    self._device.open(no_reader_thread=True)
+
+        self.assertEqual(self._device._buffer, b'')
+
     def test_open_enables_keepalive(self):
         with patch.object(socket.socket, '__init__', return_value=None):
             with patch.object(socket.socket, 'connect', return_value=None):

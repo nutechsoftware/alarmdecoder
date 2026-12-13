@@ -77,7 +77,9 @@ class EventHandler(object):
         e.fire(*args, **kwargs).
         """
 
-        for func in self._getfunctionlist():
+        # Iterate over a copy: a handler may add or remove handlers on this
+        # event (e.g. reconnecting from on_close re-wires events).
+        for func in list(self._getfunctionlist()):
             if type(func) == EventHandler:
                 func.fire(*args, **kwargs)
             else:

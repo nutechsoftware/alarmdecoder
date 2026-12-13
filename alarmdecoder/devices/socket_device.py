@@ -31,6 +31,9 @@ except ImportError:
         class SysCallError(BaseException):
             pass
 
+        class ZeroReturnError(BaseException):
+            pass
+
     have_openssl = False
 
 
@@ -186,6 +189,7 @@ class SocketDevice(Device):
 
         try:
             self._read_thread = Device.ReadThread(self)
+            self._buffer = b''
 
             self._device = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self._enable_keepalive()
@@ -286,8 +290,16 @@ class SocketDevice(Device):
             if len(read_ready) != 0:
                 data = self._device.recv(1)
 
+                # An empty read on a readable socket means the remote end
+                # closed the connection.
+                if data == b'':
+                    raise CommError('Connection closed by {0}:{1}'.format(self._host, self._port))
+
         except socket.error as err:
             raise CommError('Error while reading from device: {0}'.format(str(err)), err)
+
+        except SSL.ZeroReturnError:
+            raise CommError('Connection closed by {0}:{1}'.format(self._host, self._port))
 
         return data.decode('utf-8')
 
@@ -349,8 +361,11 @@ class SocketDevice(Device):
         except (socket.error, ValueError) as err:
             raise CommError('Error reading from device: {0}'.format(str(err)), err)
 
+        except SSL.ZeroReturnError:
+            raise CommError('Connection closed by {0}:{1}'.format(self._host, self._port))
+
         except SSL.SysCallError as err:
-            errno, msg = err
+            errno, msg = err.args
             raise CommError('SSL error while reading from device: {0} ({1})'.format(msg, errno))
 
         except Exception:
@@ -378,15 +393,19 @@ class SocketDevice(Device):
         """
         try:
             self._device.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
-
-            # macOS has no TCP_KEEPIDLE; its TCP_KEEPALIVE is the same setting.
-            idle = 'TCP_KEEPIDLE' if hasattr(socket, 'TCP_KEEPIDLE') else 'TCP_KEEPALIVE'
-            for option, value in ((idle, 30), ('TCP_KEEPINTVL', 10), ('TCP_KEEPCNT', 3)):
-                if hasattr(socket, option):
-                    self._device.setsockopt(socket.IPPROTO_TCP, getattr(socket, option), value)
-
         except (socket.error, AttributeError):
-            pass
+            return
+
+        # macOS has no TCP_KEEPIDLE; its TCP_KEEPALIVE is the same setting.
+        # Each option is set separately so one the platform rejects doesn't
+        # stop the others from being applied.
+        idle = 'TCP_KEEPIDLE' if hasattr(socket, 'TCP_KEEPIDLE') else 'TCP_KEEPALIVE'
+        for option, value in ((idle, 30), ('TCP_KEEPINTVL', 10), ('TCP_KEEPCNT', 3)):
+            if hasattr(socket, option):
+                try:
+                    self._device.setsockopt(socket.IPPROTO_TCP, getattr(socket, option), value)
+                except socket.error:
+                    pass
 
     def purge(self):
         """
