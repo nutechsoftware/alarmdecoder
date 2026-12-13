@@ -234,6 +234,16 @@ class TestSocketDevice(TestCase):
                 with self.assertRaises(CommError):
                     self._device.read_line(timeout=1)
 
+    def test_open_clears_partial_line(self):
+        self._device._buffer = b'!partial'
+
+        with patch.object(socket.socket, '__init__', return_value=None):
+            with patch.object(socket.socket, 'connect', return_value=None):
+                with patch.object(socket.socket, 'setsockopt'):
+                    self._device.open(no_reader_thread=True)
+
+        self.assertEqual(self._device._buffer, b'')
+
     def test_open_enables_keepalive(self):
         with patch.object(socket.socket, '__init__', return_value=None):
             with patch.object(socket.socket, 'connect', return_value=None):

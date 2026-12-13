@@ -186,6 +186,7 @@ class SocketDevice(Device):
 
         try:
             self._read_thread = Device.ReadThread(self)
+            self._buffer = b''
 
             self._device = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self._enable_keepalive()
