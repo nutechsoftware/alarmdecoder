@@ -390,15 +390,19 @@ class SocketDevice(Device):
         """
         try:
             self._device.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
-
-            # macOS has no TCP_KEEPIDLE; its TCP_KEEPALIVE is the same setting.
-            idle = 'TCP_KEEPIDLE' if hasattr(socket, 'TCP_KEEPIDLE') else 'TCP_KEEPALIVE'
-            for option, value in ((idle, 30), ('TCP_KEEPINTVL', 10), ('TCP_KEEPCNT', 3)):
-                if hasattr(socket, option):
-                    self._device.setsockopt(socket.IPPROTO_TCP, getattr(socket, option), value)
-
         except (socket.error, AttributeError):
-            pass
+            return
+
+        # macOS has no TCP_KEEPIDLE; its TCP_KEEPALIVE is the same setting.
+        # Each option is set separately so one the platform rejects doesn't
+        # stop the others from being applied.
+        idle = 'TCP_KEEPIDLE' if hasattr(socket, 'TCP_KEEPIDLE') else 'TCP_KEEPALIVE'
+        for option, value in ((idle, 30), ('TCP_KEEPINTVL', 10), ('TCP_KEEPCNT', 3)):
+            if hasattr(socket, option):
+                try:
+                    self._device.setsockopt(socket.IPPROTO_TCP, getattr(socket, option), value)
+                except socket.error:
+                    pass
 
     def purge(self):
         """

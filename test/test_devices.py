@@ -261,6 +261,19 @@ class TestSocketDevice(TestCase):
             with self.assertRaises(CommError):
                 self._device.read()
 
+    def test_keepalive_continues_after_rejected_option(self):
+        sock = Mock()
+        sock.setsockopt.side_effect = lambda level, option, value: \
+            self._raise(socket.error('unsupported')) if option == socket.TCP_KEEPINTVL else None
+        self._device._device = sock
+
+        self._device._enable_keepalive()
+
+        sock.setsockopt.assert_any_call(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 3)
+
+    def _raise(self, err):
+        raise err
+
     def test_open_clears_partial_line(self):
         self._device._buffer = b'!partial'
 
