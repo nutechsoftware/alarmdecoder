@@ -400,7 +400,14 @@ class SocketDevice(Device):
         # Each option is set separately so one the platform rejects doesn't
         # stop the others from being applied.
         idle = 'TCP_KEEPIDLE' if hasattr(socket, 'TCP_KEEPIDLE') else 'TCP_KEEPALIVE'
-        for option, value in ((idle, 30), ('TCP_KEEPINTVL', 10), ('TCP_KEEPCNT', 3)):
+
+        # Keepalive doesn't probe while sent data is waiting to be acknowledged,
+        # so if the link dies around a write, only TCP's own retransmission limit
+        # (about 15 minutes on Linux) ends the connection.  TCP_USER_TIMEOUT
+        # bounds that too.  It's Linux only and in milliseconds, and it matches
+        # the keepalive total: 30 + 3 * 10 seconds.
+        for option, value in ((idle, 30), ('TCP_KEEPINTVL', 10), ('TCP_KEEPCNT', 3),
+                              ('TCP_USER_TIMEOUT', 60000)):
             if hasattr(socket, option):
                 try:
                     self._device.setsockopt(socket.IPPROTO_TCP, getattr(socket, option), value)
