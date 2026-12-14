@@ -303,6 +303,27 @@ class TestSocketDevice(TestCase):
 
         sock.setsockopt.assert_any_call(socket.IPPROTO_TCP, 0x10, 30)
 
+    def test_keepalive_bounds_unacknowledged_writes(self):
+        # TCP_USER_TIMEOUT is Linux only, and in milliseconds.
+        sock = Mock()
+        self._device._device = sock
+
+        with patch.dict(socket.__dict__, {'TCP_USER_TIMEOUT': 18}):
+            self._device._enable_keepalive()
+
+        sock.setsockopt.assert_any_call(socket.IPPROTO_TCP, 18, 60000)
+
+    def test_keepalive_without_tcp_user_timeout(self):
+        sock = Mock()
+        self._device._device = sock
+
+        with patch.dict(socket.__dict__):
+            socket.__dict__.pop('TCP_USER_TIMEOUT', None)
+            self._device._enable_keepalive()
+
+        sock.setsockopt.assert_any_call(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 3)
+        self.assertNotIn(60000, [call[0][2] for call in sock.setsockopt.call_args_list])
+
     def test_ssl(self):
         if not have_openssl:
             return
